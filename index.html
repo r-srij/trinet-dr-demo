@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TriNet-DR demo: retinal photo grading</title>
+<meta name="description" content="A student research demo: upload a retinal photo and a neural network estimates a diabetic retinopathy grade. Not a medical device.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%231f6f78'/%3E%3Ccircle cx='16' cy='16' r='6' fill='white'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%231c2427'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #f5f6f3; --surface: #ffffff; --ink: #1c2427; --muted: #566268; --line: #dde2de;
+  --accent: #1f6f78; --accent-ink: #ffffff; --accent-soft: #e2f0f1;
+  --warn-bg: #fff6e0; --warn-line: #e3c36a; --warn-ink: #5a4300;
+  --err-bg: #fdecea; --err-line: #e4a199; --err-ink: #7a1f17;
+  --g0: #2f9486; --g1: #86a34a; --g2: #c9921a; --g3: #d96a22; --g4: #bb3a2b;
+  --radius: 14px; --shadow: 0 1px 2px rgba(20, 30, 35, .06), 0 8px 24px rgba(20, 30, 35, .06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111618; --surface: #1a2124; --ink: #e8eef0; --muted: #9eacb1; --line: #2c373b;
+    --accent: #5cc0c9; --accent-ink: #052a2e; --accent-soft: #17363a;
+    --warn-bg: #2d2610; --warn-line: #6b5a1f; --warn-ink: #f1dc9b;
+    --err-bg: #341a17; --err-line: #7c3a33; --err-ink: #f3b8b0;
+    --g0: #3fb4a4; --g1: #a3c15f; --g2: #e0a92f; --g3: #ee8240; --g4: #e0584a;
+    --shadow: none;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+a { color: var(--accent); }
+h1, h2, h3 { line-height: 1.2; letter-spacing: -.01em; margin: 0; }
+h2 { font-size: 1.35rem; margin-bottom: 14px; }
+
+.masthead { padding: 44px 0 26px; }
+.eyebrow { display: inline-block; margin: 0 0 12px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: .78rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+h1 { font-size: clamp(1.75rem, 4.4vw, 2.6rem); max-width: 20ch; }
+.lede { max-width: 62ch; color: var(--muted); font-size: 1.05rem; margin: 14px 0 0; }
+
+.tool { padding: 6px 0 30px; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
+
+.drop { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 230px; padding: 24px; text-align: center; border: 2px dashed var(--line); border-radius: 12px; cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over, .drop:focus-within { border-color: var(--accent); background: var(--accent-soft); }
+.drop:focus-within { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+.drop svg { width: 44px; height: 44px; color: var(--accent); }
+.drop strong { font-size: 1.05rem; }
+.drop small { color: var(--muted); max-width: 34ch; }
+.yourphoto { margin: 16px 0 0; }
+.yourphoto img { display: block; width: 100%; max-height: 320px; object-fit: contain; background: #000; border-radius: 10px; }
+figcaption { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+
+.idle { min-height: 230px; display: flex; flex-direction: column; justify-content: center; gap: 4px; color: var(--muted); }
+.idle strong { color: var(--ink); }
+.loading { min-height: 230px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; }
+.spinner { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+.loading .msg { margin: 0; font-weight: 600; }
+.wake { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--ink); font-size: .93rem; }
+
+.verdict { display: flex; gap: 16px; align-items: center; }
+.verdict > div:last-child { min-width: 0; }
+.badge { flex: none; width: 72px; height: 72px; border-radius: 18px; display: grid; place-items: center; font-size: 2.3rem; font-weight: 700; color: #fff; background: var(--gc, var(--accent)); }
+.kicker { margin: 0; color: var(--muted); font-size: .8rem; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; }
+.verdict h3 { font-size: clamp(1.3rem, 7vw, 1.6rem); outline: none; overflow-wrap: anywhere; }
+.sure { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+.meaning { margin: 14px 0 0; }
+.callout { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); font-size: .95rem; }
+.bars { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; }
+.bars li { display: grid; grid-template-columns: 8.4rem minmax(0, 1fr) 3.2rem; gap: 10px; align-items: center; font-size: .95rem; }
+.bars .track { height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
+.bars .fill { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--gc); opacity: .55; border-radius: 99px; }
+.bars li.best .fill { opacity: 1; }
+.bars .pct { text-align: right; font-variant-numeric: tabular-nums; }
+.bars li.best .name, .bars li.best .pct { font-weight: 650; }
+@media (max-width: 420px) {
+  .panel { padding: 16px; }
+  .badge { width: 56px; height: 56px; border-radius: 14px; font-size: 1.8rem; }
+  .bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .bars .track { grid-column: 1 / -1; grid-row: 2; }
+  .bars .pct { grid-column: 2; grid-row: 1; }
+}
+.saw { margin: 18px 0 0; display: flex; gap: 14px; align-items: flex-start; }
+.saw img { width: 104px; height: 104px; object-fit: cover; flex: none; border-radius: 10px; background: #000; }
+.saw p { margin: 0; color: var(--muted); font-size: .9rem; }
+.err { border: 1px solid var(--err-line); background: var(--err-bg); color: var(--err-ink); border-radius: 10px; padding: 12px 14px; }
+.err p { margin: 0; }
+.actions { margin: 18px 0 0; }
+button { font: inherit; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--accent); color: var(--accent-ink); font-weight: 650; cursor: pointer; }
+button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+button:focus-visible { outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent); outline-offset: 2px; }
+
+section.info { padding: 22px 0; border-top: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; counter-reset: step; }
+.steps li { counter-increment: step; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.steps li::before { content: counter(step); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-bottom: 8px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .9rem; }
+.steps strong { display: block; }
+.steps span { color: var(--muted); font-size: .93rem; }
+.grades { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.grades li { display: flex; gap: 12px; align-items: flex-start; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.grades .chip { flex: none; margin-top: 1px; }
+.grades div { min-width: 0; }
+.grades strong { display: block; }
+.grades .gloss { color: var(--muted); font-size: .95rem; }
+.chip { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; color: #fff; background: var(--gc); font-weight: 700; }
+.note { padding: 16px 18px; border-radius: 12px; border: 1px solid var(--warn-line); background: var(--warn-bg); color: var(--warn-ink); }
+.note h2 { font-size: 1.1rem; margin-bottom: 8px; }
+.note p { margin: 0 0 8px; }
+.note p:last-child { margin: 0; }
+footer { padding: 26px 0 40px; color: var(--muted); font-size: .9rem; }
+footer p { margin: 0 0 6px; max-width: 70ch; }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="wrap">
+    <p class="eyebrow">Student research demo</p>
+    <h1>Diabetic retinopathy grade from a retinal photo</h1>
+    <p class="lede">Drop in a retinal (fundus) photo. A neural network, EfficientNet-B4 followed by CBAM attention and a Vision Transformer, estimates one of five severity grades. It is an unofficial re-implementation of the TriNet-DR design, built for learning.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="tool" aria-labelledby="try">
+    <h2 id="try" class="sr-only">Try it</h2>
+    <noscript><p class="err">This demo needs JavaScript. Please turn it on and reload the page.</p></noscript>
+    <div class="grid">
+      <div class="panel">
+        <label class="drop" id="drop" for="file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <strong>Drop a retinal photo here, or click to choose</strong>
+          <small>JPG or PNG. You can also paste a picture. Please do not upload photos of real patients.</small>
+          <input id="file" class="sr-only" type="file" accept="image/*">
+        </label>
+        <figure class="yourphoto" id="yourphoto" hidden>
+          <img id="yourimg" alt="The photo you chose">
+          <figcaption>Your photo</figcaption>
+        </figure>
+      </div>
+      <div class="panel" id="out" aria-live="polite" data-state="idle"></div>
+    </div>
+  </section>
+
+  <section class="info" aria-labelledby="how">
+    <h2 id="how">How it works</h2>
+    <ol class="steps">
+      <li><strong>Clean-up</strong><span>The photo is cropped to the retina, resized, and its contrast is evened out (CLAHE).</span></li>
+      <li><strong>EfficientNet-B4</strong><span>A convolutional network turns the picture into a grid of small feature vectors, one per patch of the photo.</span></li>
+      <li><strong>CBAM attention</strong><span>Highlights which features, and which places in the picture, matter most.</span></li>
+      <li><strong>Vision Transformer</strong><span>Lets every patch look at every other patch, then scores the five grades.</span></li>
+    </ol>
+  </section>
+
+  <section class="info" aria-labelledby="grades">
+    <h2 id="grades">The five grades</h2>
+    <ul class="grades">
+      <li style="--gc:var(--g0)"><span class="chip" aria-hidden="true">0</span><div><strong><span class="sr-only">Grade 0: </span>No DR</strong><span class="gloss">No visible signs of diabetic retinopathy.</span></div></li>
+      <li style="--gc:var(--g1)"><span class="chip" aria-hidden="true">1</span><div><strong><span class="sr-only">Grade 1: </span>Mild</strong><span class="gloss">A few tiny swellings of the smallest blood vessels (microaneurysms), the earliest sign.</span></div></li>
+      <li style="--gc:var(--g2)"><span class="chip" aria-hidden="true">2</span><div><strong><span class="sr-only">Grade 2: </span>Moderate</strong><span class="gloss">More signs than &#x27;mild&#x27;: small bleeds and fatty deposits, but not yet the &#x27;severe&#x27; pattern.</span></div></li>
+      <li style="--gc:var(--g3)"><span class="chip" aria-hidden="true">3</span><div><strong><span class="sr-only">Grade 3: </span>Severe</strong><span class="gloss">Many bleeds and vessel changes across the retina; the pattern most likely to turn proliferative.</span></div></li>
+      <li style="--gc:var(--g4)"><span class="chip" aria-hidden="true">4</span><div><strong><span class="sr-only">Grade 4: </span>Proliferative</strong><span class="gloss">New, fragile blood vessels are growing; this is the stage that can threaten sight.</span></div></li>
+    </ul>
+  </section>
+
+  <section class="info">
+    <div class="note">
+      <h2>Please read</h2>
+      <p>This is a student project, <strong>not a medical device</strong>. It has not been clinically validated, it can be wrong, and it must never be used to decide whether someone has an eye disease or needs treatment. If you are worried about your eyes, or you have diabetes, see an eye doctor.</p>
+      <p>Your photo is shrunk in your browser, sent to this site's server to be analysed, and is not kept by the app. Even so, please do not upload images of real patients.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Unofficial re-implementation of the TriNet-DR design (EfficientNet-B4, CBAM, Vision Transformer) for learning. Not affiliated with the authors of the paper.</p>
+    <p>The model runs on the server as an ONNX file; the first photo after a quiet period is slow because the server has to load it.</p>
+  </div>
+</footer>
+
+<script>
+(() => {
+  "use strict";
+  const MAX_SIDE = 1024, JPEG_QUALITY = 0.92, WAKE_NOTE_MS = 6000, TIMEOUT_MS = 150000;
+  const GRADE_COLORS = ["var(--g0)", "var(--g1)", "var(--g2)", "var(--g3)", "var(--g4)"];
+  const $ = (id) => document.getElementById(id);
+  const out = $("out"), drop = $("drop"), input = $("file"), yourPhoto = $("yourphoto"), yourImg = $("yourimg");
+  let busy = false, objectUrl = null, runId = 0;
+
+  class Friendly extends Error {}
+
+  function el(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) {
+      if (key === "class") node.className = value;
+      else if (key === "style" || key === "tabindex" || key === "role" || key.startsWith("aria-")) node.setAttribute(key, value);
+      else node[key] = value;
+    }
+    for (const kid of kids.flat()) if (kid !== null && kid !== undefined) node.append(kid);
+    return node;
+  }
+  function show(state, ...nodes) { out.dataset.state = state; out.replaceChildren(...nodes.filter((n) => n !== null && n !== undefined)); }   // (replaceChildren turns null into the text "null")
+
+  function idle() {
+    show("idle", el("div", { class: "idle" },
+      el("strong", {}, "Your result appears here"),
+      el("span", {}, "Choose a retinal photo on the left. Large photos are shrunk in your browser first.")));
+  }
+  function loading() {
+    const note = el("p", { class: "wake", hidden: true },
+      "The model is waking up. The first photo after a quiet period can take up to a minute; the next ones take a few seconds.");
+    show("loading", el("div", { class: "loading" },
+      el("div", { class: "spinner", role: "status", "aria-label": "Analysing" }),
+      el("p", { class: "msg" }, "Analysing your photo…"), note));
+    return note;
+  }
+  function fail(message) {
+    show("error", el("div", { class: "err", role: "alert" }, el("p", {}, message)),
+      el("p", { class: "actions" }, el("button", { type: "button", class: "ghost", onclick: reset }, "Try another photo")));
+  }
+  function result(d) {
+    const pct = (p) => Math.round(p * 100) + "%";
+    const colour = GRADE_COLORS[d.grade] || "var(--accent)";
+    const heading = el("h3", { tabindex: "-1" }, d.name);
+    const bars = d.probabilities.map((row) => el("li",
+      { class: row.grade === d.grade ? "best" : "", style: "--p:" + Math.max(0, Math.min(1, Number(row.p))).toFixed(4) + ";--gc:" + (GRADE_COLORS[row.grade] || colour) },
+      el("span", { class: "name" }, row.grade + " · " + row.name),
+      el("span", { class: "track" }, el("span", { class: "fill" })),
+      el("span", { class: "pct" }, pct(row.p))));
+    const callout = d.unsure && d.second
+      ? el("p", { class: "callout" }, "The model is unsure. Its second choice is grade " + d.second.grade + " (" + d.second.name + ", " + pct(d.second.p) +
+          "). Neighbouring grades are easy to confuse, for people as well as for models.")
+      : null;
+    const saw = typeof d.preview === "string" && d.preview.startsWith("data:image/jpeg;base64,")
+      ? el("div", { class: "saw" }, el("img", { src: d.preview, alt: "The photo after clean-up, as the model sees it" }),
+          el("p", {}, "What the model saw: the photo after cropping, resizing and contrast clean-up."))
+      : null;
+    show("result",
+      el("div", { class: "verdict", style: "--gc:" + colour },
+        el("div", { class: "badge", "aria-hidden": "true" }, String(d.grade)),
+        el("div", {}, el("p", { class: "kicker" }, "Estimated grade"), heading, el("p", { class: "sure" }, pct(d.confidence) + " sure"))),
+      el("p", { class: "meaning" }, d.meaning), callout,
+      el("ul", { class: "bars", "aria-label": "Probability of each grade" }, bars), saw,
+      el("p", { class: "actions" }, el("button", { type: "button", class: "ghost", onclick: reset }, "Try another photo")));
+    heading.focus({ preventScroll: true });
+  }
+  function reset() {
+    runId++;
+    input.value = "";
+    if (objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = null; }
+    yourPhoto.hidden = true;
+    idle();
+    drop.scrollIntoView({ block: "nearest" });
+  }
+
+  function decodeWithImg(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file), img = new Image();
+      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("decode")); };
+      img.src = url;
+    });
+  }
+  async function shrink(file) {
+    let bitmap = null;
+    if ("createImageBitmap" in window) {
+      try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch (e) { bitmap = null; }
+    }
+    if (!bitmap) bitmap = await decodeWithImg(file);
+    const sw = bitmap.naturalWidth || bitmap.width, sh = bitmap.naturalHeight || bitmap.height;
+    const scale = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+    const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h);                 // transparent pixels become black
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
+    if (!blob) throw new Error("encode");
+    return blob;
+  }
+  function statusMessage(status) {
+    if (status === 413) return "That photo is too big. Please try a smaller copy.";
+    if (status === 404) return "The analysis service is not set up on this site yet.";
+    if (status === 502 || status === 503 || status === 504) return "The server took too long or is not ready. Please try again in a minute.";
+    return "The server answered with an unexpected error (" + status + "). Please try again.";
+  }
+
+  async function handleFile(file) {
+    if (!file || busy) return;
+    if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|bmp|tiff?)$/i.test(file.name)) {
+      fail("That does not look like a picture. Please choose a JPG or PNG photo.");
+      return;
+    }
+    busy = true;
+    const mine = ++runId;
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = URL.createObjectURL(file);
+    yourImg.src = objectUrl;
+    yourPhoto.hidden = false;
+    const note = loading();
+    const wake = setTimeout(() => { note.hidden = false; }, WAKE_NOTE_MS);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      let blob;
+      try { blob = await shrink(file); }
+      catch (e) { throw new Friendly("This browser could not open that picture. Please use a JPG or PNG photo."); }
+      const response = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob, signal: controller.signal, cache: "no-store" });
+      let data = null;
+      try { data = await response.json(); } catch (e) { data = null; }
+      if (response.ok && data && data.ok) { if (mine === runId) result(data); }
+      else throw new Friendly((data && data.error) || statusMessage(response.status));
+    } catch (e) {
+      const message = e instanceof Friendly ? e.message
+        : (e && e.name === "AbortError" ? "That took too long. Please try again." : "Could not reach the server. Check your connection and try again.");
+      if (mine === runId) fail(message);
+    } finally {
+      clearTimeout(wake); clearTimeout(timeout); busy = false;
+    }
+  }
+
+  input.addEventListener("change", () => { const file = input.files && input.files[0]; input.value = ""; handleFile(file); });
+  for (const type of ["dragenter", "dragover"]) drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); });
+  for (const type of ["dragleave", "dragend"]) drop.addEventListener(type, () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); handleFile(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]); });
+  window.addEventListener("dragover", (e) => e.preventDefault());       // a missed drop must not make the browser open the picture
+  window.addEventListener("drop", (e) => e.preventDefault());
+  document.addEventListener("paste", (e) => {
+    const files = e.clipboardData ? Array.from(e.clipboardData.files) : [];
+    const picture = files.find((f) => /^image\//.test(f.type));
+    if (picture) handleFile(picture);
+  });
+  idle();
+})();
+</script>
+</body>
+</html>
